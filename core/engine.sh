@@ -177,3 +177,138 @@ raise SystemExit(0 if ok else 1)
   ) || die "model pull failed — details: $LOG_DIR/pull-$ASRCTL_PROFILE_ID.log"
   : >"$DATA_DIR/.models-$ASRCTL_PROFILE_ID"
 }
+
+# ── диаризация: prewarm Community-1 при старте (токен + отсутствие → ставим) ──
+
+DIARIZE_REPO="pyannote/speaker-diarization-community-1"
+DIARIZE_LICENSE_URL="https://huggingface.co/$DIARIZE_REPO"
+DIARIZE_HF_STATUS="" # test hook: force hf_gated_check verdict (ok|locked|fail)
+
+# Purpose: the Community-1 runtime env python ('' = not installed). Layouts:
+#   flat (installer target = the root) or versions/install-* + current.json
+#   (the app's mid-install layout).
+#
+# @stdout string     # python path, rc 1 when absent
+diarize_runtime_python() {
+  local root="$DATA_DIR/runtimes/community-1" name
+  [ -x "$root/bin/python" ] && {
+    printf '%s\n' "$root/bin/python"
+    return 0
+  }
+  name=$(sed -n 's/.*"directory"[[:space:]]*:[[:space:]]*"\(install-[^"]*\)".*/\1/p' "$root/current.json" 2>/dev/null)
+  [ -n "$name" ] && [ -x "$root/versions/$name/bin/python" ] && {
+    printf '%s\n' "$root/versions/$name/bin/python"
+    return 0
+  }
+  return 1
+}
+
+# Purpose: are the Community-1 gated models in the local HF cache?
+#   (config.yaml + at least one pytorch_model.bin; -L for blob symlinks).
+#
+# @returns integer   # 0 = present
+diarize_models_present() {
+  local hub="$DATA_DIR/huggingface/hub/models--${DIARIZE_REPO//\//--}"
+  [ -d "$hub" ] || return 1
+  find -L "$hub" -name config.yaml 2>/dev/null | grep -q . &&
+    find -L "$hub" -name pytorch_model.bin 2>/dev/null | grep -q .
+}
+
+# Purpose: gated-access check against HF (a token without an accepted
+#   license returns 401/403). ASRCTL_HF_STATUS overrides (tests).
+#
+# @param 1: string    # the token
+# @stdout string     # ok | locked | fail
+hf_gated_check() {
+  [ -n "$DIARIZE_HF_STATUS" ] && {
+    printf '%s\n' "$DIARIZE_HF_STATUS"
+    return 0
+  }
+  [ -n "$1" ] || {
+    printf 'fail\n'
+    return 0
+  }
+  local code
+  code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 \
+    -H "Authorization: Bearer $1" "https://huggingface.co/api/models/$DIARIZE_REPO" 2>/dev/null) || {
+    printf 'fail\n'
+    return 0
+  }
+  case "$code" in
+  200) printf 'ok\n' ;;
+  401 | 403) printf 'locked\n' ;;
+  *) printf 'fail\n' ;;
+  esac
+}
+
+# Purpose: install the runtime env and/or download the models (the app's own
+#   installer; the models go through snapshot_download of the runtime env
+#   python — the same hub cache the service reads). Token travels via env,
+#   not argv. Details → $LOG_DIR/pull-community-1.log.
+#
+# @returns never     # failures die with the license recipe
+diarize_install() {
+  mkdir -p "$DATA_DIR/runtimes" "$LOG_DIR"
+  local rt_python
+  rt_python=$(diarize_runtime_python) || rt_python=""
+  if [ -z "$rt_python" ]; then
+    log "Installing Community-1 runtime env (separate venv + pyannote stack)"
+    "$VENV_DIR/bin/python" "$UPSTREAM_DIR/src/core/diarization/install_community_runtime.py" \
+      "$DATA_DIR/runtimes/community-1" 2>&1 | tee "$LOG_DIR/pull-community-1.log" ||
+      die "Community-1 runtime install failed — details: $LOG_DIR/pull-community-1.log"
+    rt_python=$(diarize_runtime_python) || die2 "runtime python not found after install"
+  fi
+  if ! diarize_models_present; then
+    log "Downloading Community-1 models (gated, по токену)"
+    app_env_export
+    HF_TOKEN="$ASRCTL_HF_TOKEN" "$rt_python" -c '
+import os
+from huggingface_hub import snapshot_download
+snapshot_download("pyannote/speaker-diarization-community-1", token=os.environ["HF_TOKEN"])
+' 2>&1 | tee -a "$LOG_DIR/pull-community-1.log" ||
+      die "Community-1 models download failed — проверьте лицензию: $DIARIZE_LICENSE_URL — details: $LOG_DIR/pull-community-1.log"
+  fi
+  echo "diarization: Community-1 готова (runtime + модели)"
+}
+
+# Purpose: the start-time gate (SPEC-less contract: check every start;
+#   a token + an absent install → download; a token without an accepted
+#   license → the license URL + C(continue without)/E(exit)).
+#
+# @returns integer   # 0 = продолжаем (с Community-1 или без), die на E
+diarize_ensure() {
+  hf_token_load
+  if [ -z "${ASRCTL_HF_TOKEN:-}" ]; then
+    diarize_runtime_python >/dev/null && diarize_models_present &&
+      echo "diarization: Community-1 ✓ (без токена — уже установлена)" ||
+      echo "diarization: Community-1 не ставится — нет HF-токена (дефолт onnx)"
+    return 0
+  fi
+  if diarize_runtime_python >/dev/null && diarize_models_present; then
+    echo "diarization: Community-1 ✓ (runtime + модели)"
+    return 0
+  fi
+  local verdict
+  verdict=$(hf_gated_check "$ASRCTL_HF_TOKEN")
+  if [ "$verdict" = "locked" ]; then
+    warn "доступ к $DIARIZE_REPO запрещён — примите лицензию: $DIARIZE_LICENSE_URL"
+    if [ -t 0 ]; then
+      local a
+      while :; do
+        printf 'C — продолжить без Community-1 (onnx), E — выйти [C/E] '
+        IFS= read -r a || return 0
+        case "$a" in
+        c | C)
+          warn "продолжаем без Community-1 (onnx); после принятия лицензии — повторный start докачает"
+          return 0
+          ;;
+        e | E) die "выход по вашему выбору — примите лицензию ($DIARIZE_LICENSE_URL) и повторите: asrctl start" ;;
+        esac
+      done
+    fi
+    warn "не-интерактивная сессия — продолжаем без Community-1 (onnx)"
+    return 0
+  fi
+  # ok (или fail — сеть деградировала: пусть установка покажет честную ошибку)
+  diarize_install
+}
