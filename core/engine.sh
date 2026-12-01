@@ -232,22 +232,23 @@ hf_gated_check() {
 #   апстрим сам ставит окружение и докачивает гейтед-модели по токену из
 #   канона. Ответ 200+JSON сам по себе не доказывает Community-1 (стадия
 #   диаризации умеет тихо падать в onnx-fallback — живой факт 2026-12-01),
-#   поэтому после запроса обязателен маркер моделей в кэше; одна повторная
-#   попытка покрывает transient-сбои загрузки (xet). Потолок
-#   $ASRCTL_DIARIZE_TIMEOUT на попытку.
+#   поэтому после запроса обязателен маркер моделей в кэше; до 3 попыток
+#   ($ASRCTL_DIARIZE_ATTEMPTS, пауза 10с) покрывают transient-сбои загрузки.
+#   Потолок $ASRCTL_DIARIZE_TIMEOUT на попытку.
 #
 # @returns never     # models marker missing после попыток → die с рецептом
 diarize_demand_install() {
   local port f out attempt
   port=$(canon_get ASRCTL_PORT)
   [ -n "$port" ] || port="$ASRCTL_PORT_DEFAULT"
-  f="$DATA_DIR/smoke-diarize-$(ts).wav"
-  ffmpeg -loglevel error -f lavfi -i "sine=frequency=440:duration=1.5" \
-    -ar 16000 -ac 1 -y "$f" ||
-    die "diarize-smoke: не сгенерировать тестовый wav — ffmpeg на PATH?"
+  # сигнал — только реальная РАСПОЗНАВАЕМАЯ речь: при пустом ASR-результате
+  # апстрим пропускает стадию диаризации целиком (diarization_stage.py:84,
+  # `if not utterances`), и загрузка не начинается. Синус и TTS-речь модель
+  # не распознаёт (живой факт 2026-12-01). Ассет — чтение Чехова (LibriVox,
+  # Public Domain Mark 1.0, archive.org/details/chelovek_2103_librivox).
+  f="$STACK_DIR/core/assets/diarize-probe.wav"
+  [ -f "$f" ] || die "нет probe-файла $f — в клоне не хватает ассета; обновите репозиторий asrctl"
   log "Diarization Community-1 отсутствует — demand-установка через живой сервер (первый раз — минуты)"
-  # загрузка гейтед-моделей бывает флакует (xet/сеть, живой факт 2026-12-01):
-  # несколько попыток с паузой; успех верифицируется маркером в кэше
   for attempt in $(seq 1 "${ASRCTL_DIARIZE_ATTEMPTS:-3}"); do
     [ "$attempt" -gt 1 ] && sleep 10
     out=$(curl -sS --max-time "${ASRCTL_DIARIZE_TIMEOUT:-1500}" \
@@ -257,14 +258,12 @@ diarize_demand_install() {
       -F "response_format=diarized_json" \
       "http://127.0.0.1:$port/v1/audio/transcriptions") || out=""
     if [ -n "$out" ] && json_field "$out" segments >/dev/null && diarize_models_present; then
-      rm -f "$f"
       echo "diarization: Community-1 готова (demand-установка через апстрим ✓, попытка $attempt)"
       return 0
     fi
     [ "$attempt" -lt "${ASRCTL_DIARIZE_ATTEMPTS:-3}" ] &&
       warn "попытка $attempt: Community-1 не поднялся (тихий onnx-fallback или сбой загрузки) — повторяем"
   done
-  rm -f "$f"
   die "Community-1 не установился (маркер моделей в кэше отсутствует) — проверьте лицензию $DIARIZE_LICENSE_URL и логи: asrctl logs -n 50 (fallback-запросы тем временем обслуживаются onnx)"
 }
 

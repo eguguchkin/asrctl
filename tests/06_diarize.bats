@@ -54,3 +54,9 @@ faux_community_models() {
   DIARIZE_HF_STATUS=""
   [ "$(hf_gated_check "")" = "fail" ]
 }
+
+@test "demand probe asset: bundled real-speech wav present" {
+  # demand-install sends this file; without it the gate cannot install
+  setup_core # sets STACK_DIR to the real repo root
+  [ -f "$STACK_DIR/core/assets/diarize-probe.wav" ]
+}
