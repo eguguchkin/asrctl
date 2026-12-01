@@ -319,9 +319,9 @@ diarize_runtime_gpu_fix() {
   log "Диаризация: рантайм с CUDA-торчем (NVIDIA) — подменяю на ROCm-пару из профиля (однократно, ~минуты)"
   # torchcodec pins torch==2.8 exactly and is not needed on our path
   # (waveform is passed in memory); drop it or the resolver refuses.
-  "$uv_bin" pip uninstall --python "$rt/bin/python" torchcodec >/dev/null 2>&1
+  "$uv_bin" pip uninstall --python "$rt" torchcodec >/dev/null 2>&1
   # shellcheck disable=SC2086  # the spec is several packages — split intended
-  if "$uv_bin" pip install --python "$rt/bin/python" --reinstall \
+  if "$uv_bin" pip install --python "$rt" --reinstall \
     $ASRCTL_TORCH_SPEC \
     --index-url "${ASRCTL_TORCH_INDEX:-https://pypi.org/simple}" \
     --extra-index-url "${ASRCTL_TORCH_EXTRA_INDEX:-https://pypi.org/simple}" \
