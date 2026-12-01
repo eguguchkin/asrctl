@@ -12,7 +12,9 @@ load 'helpers'
   [ "$ASRCTL_PROFILE_ID" = "v4" ]
   [ "$ASR_MODEL" = "v4_rnnt" ]
   [ "$ASR_BACKEND" = "pytorch" ]
-  [[ "$ASRCTL_TORCH_SPEC" == *"+rocm7.0"* ]]
+  [[ "$ASRCTL_TORCH_SPEC" == *"+rocm7.13"* ]]
+  [[ "$ASRCTL_TORCH_INDEX" == *"gfx1151"* ]]
+  [ -n "${ASRCTL_TORCH_EXTRA_INDEX:-}" ]
 }
 
 @test "profile_load v4-cpu selects the onnx backend with int8 on cpu" {
