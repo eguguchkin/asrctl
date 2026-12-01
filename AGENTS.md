@@ -86,6 +86,26 @@ AMD Strix Halo: ROCm gfx1151, единой памяти 60–64 GiB, обычн�
   из ранних фикс-прогонов был именно этим — сигнал не был речью; маркер-
   верификация после запроса при этом остаётся обязательной: ответ 200+JSON
   не доказывает Community-1 (тихий onnx-fallback при сбое загрузки).
+- **Живой факт (2026-12-01): рантайм Community-1 — GPU-ускорение на gfx1151.**
+  Апстримовский `install_community_runtime.py` ставит torch **cu128
+  (NVIDIA)** — на AMD `torch.cuda.is_available()==False`, worker Community-1
+  молча живёт на CPU. Фикс на машине (рантайм — `.data/runtimes/community-1`,
+  вне git; после пересоздания рантайма применить заново):
+  `uv pip uninstall --python <RT>/bin/python torchcodec` (жёсткий пин
+  torch==2.8 блокирует резолвер; в нашем пути не нужен — waveform передаётся
+  в память), затем `uv pip install --python <RT>/bin/python --reinstall
+  "torch[device-gfx1151]==2.13.0+rocm10.2.0" "torchaudio==2.11.0.2+rocm10.2.0"
+  --index-url https://stable.repo.amd.com/rocm/whl-next/ --extra-index-url
+  https://pypi.org/simple --index-strategy unsafe-best-match`.
+  Проверено на evo: `cuda: True, AMD Radeon 8060S`, pyannote.audio 4.0.7
+  импортируется, lightning 2.5.6 совместим. Замер (300 с аудио, прогон
+  worker'а тёплый): CPU 99–103 с → **ROCm 47–48.5 с** (холодный первый
+  прогон 84 с — компиляция HIP/MIOpen, кэшируется); разметка стабильна
+  {A:11,B:11,C:6}, фолбэков нет. Линейный член диаризации ~0.23 → ~0.05 с/с;
+  константная часть (~26 с: спавн worker'а + init пайплайна на каждый
+  запрос) не изменилась — рычаг следующий: тёплый worker (изменение
+  апстрима). На FAEX рантайм пока cu128 (сервис остановлен) — применить
+  тот же рецепт при включении.
 - Синтетический голос espeak-ng модель не распознаёт (пустой текст при 200 OK)
   — вне акустического домена; smoke это учитывает (проверяет 200+JSON,
   не непустой текст).
