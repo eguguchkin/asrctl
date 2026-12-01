@@ -91,10 +91,10 @@ AMD Strix Halo: ROCm gfx1151, единой памяти 60–64 GiB, обычн�
   (NVIDIA)** — на AMD `torch.cuda.is_available()==False`, worker Community-1
   молча живёт на CPU. **Автоматизировано в asrctl** (`diarize_runtime_gpu_fix`,
   вызывается в `cmd_start` после `diarize_ensure`; идемпотентно — проверяет
-  `torch/version.py` на «rocm»): сносит torchcodec (жёсткий пин torch==2.8
-  блокирует резолвер; в нашем пути не нужен — waveform передаётся в память)
+  `torch/version.py` на «rocm»): сносит torchcodec **по имени** (его жёсткий пин torch==2.8
+  блокирует резолвер; в нашем пути не нужен — waveform передаётся в память; смена версии torchcodec в апстриме роли не играет — сносится любой)
   и ставит в рантайм ту же пару из профиля (`ASRCTL_TORCH_SPEC`, канал
-  `stable.repo.amd.com`). Best-effort: любая неудача — warning, worker
+  `stable.repo.amd.com`). Успех свапа = rocm-торч И живой импорт pyannote (probe ловит будущий жёсткий torchcodec). Best-effort: любая неудача — warning, worker
   остаётся на CPU, старт не блокируется. Проверено на evo: `cuda: True,
   AMD Radeon 8060S`, pyannote.audio 4.0.7 + lightning 2.5.6 совместимы.
   Замер (300 с аудио, тёплый worker): CPU 99–103 с → **ROCm 47–48.5 с**
