@@ -246,7 +246,10 @@ diarize_demand_install() {
     -ar 16000 -ac 1 -y "$f" ||
     die "diarize-smoke: не сгенерировать тестовый wav — ffmpeg на PATH?"
   log "Diarization Community-1 отсутствует — demand-установка через живой сервер (первый раз — минуты)"
-  for attempt in 1 2; do
+  # загрузка гейтед-моделей бывает флакует (xet/сеть, живой факт 2026-12-01):
+  # несколько попыток с паузой; успех верифицируется маркером в кэше
+  for attempt in $(seq 1 "${ASRCTL_DIARIZE_ATTEMPTS:-3}"); do
+    [ "$attempt" -gt 1 ] && sleep 10
     out=$(curl -sS --max-time "${ASRCTL_DIARIZE_TIMEOUT:-1500}" \
       -H "Authorization: Bearer $(cat "$KEY_FILE")" \
       -F "file=@$f" -F "model=whisper-1" \
@@ -255,12 +258,11 @@ diarize_demand_install() {
       "http://127.0.0.1:$port/v1/audio/transcriptions") || out=""
     if [ -n "$out" ] && json_field "$out" segments >/dev/null && diarize_models_present; then
       rm -f "$f"
-      echo "diarization: Community-1 готова (demand-установка через апстрим ✓)"
+      echo "diarization: Community-1 готова (demand-установка через апстрим ✓, попытка $attempt)"
       return 0
     fi
-    [ "$attempt" = 1 ] &&
-      warn "запрос обслужен без Community-1 (тихий onnx-fallback или сбой загрузки) — повторная попытка" &&
-      sleep 3
+    [ "$attempt" -lt "${ASRCTL_DIARIZE_ATTEMPTS:-3}" ] &&
+      warn "попытка $attempt: Community-1 не поднялся (тихий onnx-fallback или сбой загрузки) — повторяем"
   done
   rm -f "$f"
   die "Community-1 не установился (маркер моделей в кэше отсутствует) — проверьте лицензию $DIARIZE_LICENSE_URL и логи: asrctl logs -n 50 (fallback-запросы тем временем обслуживаются onnx)"
