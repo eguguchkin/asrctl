@@ -10,10 +10,11 @@ ASRCTL_MODEL_GB=1
 # torch/torchaudio/torchvision ставится отдельно, строки фильтруются.
 # Живой факт (2026-12-01, evo): официальные колёса 2.10.0+rocm7.0 с pytorch.org
 # сегфолтят на первой же операции GPU на gfx1151 (is_available проходит).
-# TheRock-колёса AMD с нативными gfx1151-кернелами — рабочий путь (ночной пин).
-ASRCTL_TORCH_INDEX="https://rocm.nightlies.amd.com/v2/gfx1151/"
+# Стабильный канал AMD (рекомендация доки ROCm 10.2.0 для Ryzen AI Max) —
+# рабочий путь, приёмка на evo: probes + транскрипция реальной речи.
+ASRCTL_TORCH_INDEX="https://stable.repo.amd.com/rocm/whl-next/"
 ASRCTL_TORCH_EXTRA_INDEX="https://pypi.org/simple"
-ASRCTL_TORCH_SPEC="torch==2.10.0+rocm7.13.0a20260513 torchaudio==2.10.0+rocm7.13.0a20260513 torchvision==0.25.0+rocm7.13.0a20260513"
+ASRCTL_TORCH_SPEC="torch[device-gfx1151]==2.13.0+rocm10.2.0 torchvision[device-gfx1151]==0.28.0+rocm10.2.0 torchaudio==2.11.0.2+rocm10.2.0"
 ASR_MODEL=v4_rnnt
 ASR_BACKEND=pytorch
 DIARIZATION_BACKEND=onnx

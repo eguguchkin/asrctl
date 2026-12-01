@@ -54,10 +54,14 @@ AMD Strix Halo: ROCm gfx1151, единой памяти 60–64 GiB, обычн�
   мимо requirements (фильтр `reqs_filter`).
 - **Живой факт (evo, 2026-12-01)**: официальные колёса 2.10.0+rocm7.0 с
   pytorch.org проходят `torch.cuda.is_available()`, но **сегфолтят на первой
-  же GPU-операции** на gfx1151. Рабочий стек — TheRock-колёса AMD с нативными
-  gfx1151-кернелами (`https://rocm.nightlies.amd.com/v2/gfx1151/`, пин
-  2.10.0+rocm7.13.0a20260513: v4 загрузился на cuda, реальная речь
-  распознана — «Аэрофлот»). Ночной пин бампается вручную.
+  же GPU-операции** на gfx1151. Рабочий стек — **стабильный канал AMD**
+  `https://stable.repo.amd.com/rocm/whl-next/` (рекомендация доки ROCm
+  10.2.0 для Ryzen AI Max): `torch[device-gfx1151]==2.13.0+rocm10.2.0` +
+  `torchvision[device-gfx1151]==0.28.0` + `torchaudio==2.11.0.2` — приёмка
+  на evo: matmul/conv2d/SDPA, загрузка v4 на cuda, «Аэрофлот.» верно
+  (до этого работал ночной TheRock-пин `rocm.nightlies.amd.com/v2/gfx1151/`
+  `2.10.0+rocm7.13.0a20260513` — тоже рабочий, но ночной). Бамп версии
+  torch = правка `ASRCTL_TORCH_SPEC` в профилях.
 - uv-особенности: `-e git+…` не поддерживается (развёрнуто в `reqs_filter`);
   при двух индексах нужен `--index-strategy unsafe-best-match`, иначе
   PyPI «затеняет» профильный индекс (first-index стратегия).

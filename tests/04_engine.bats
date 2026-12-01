@@ -48,6 +48,17 @@ EOF
   grep -q "^numpy==2.2.6$" "$DATA_DIR/reqs.txt"
 }
 
+@test "engine_torch expected-version parser handles extras in the spec" {
+  setup_core
+  # the pure part of the parser: spec with extras → plain version
+  expected=$(printf '%s' "torch[device-gfx1151]==2.13.0+rocm10.2.0 torchaudio==2.11.0.2+rocm10.2.0" |
+    grep -oE '^torch(\[[^]]*\])?==[^ ]+' | sed -E 's/^torch(\[[^]]*\])?==//')
+  [ "$expected" = "2.13.0+rocm10.2.0" ]
+  expected=$(printf '%s' "torch==2.8.0+cpu torchaudio==2.8.0+cpu" |
+    grep -oE '^torch(\[[^]]*\])?==[^ ]+' | sed -E 's/^torch(\[[^]]*\])?==//')
+  [ "$expected" = "2.8.0+cpu" ]
+}
+
 @test "models_present follows the pull marker" {
   setup_core
   profile_load v4

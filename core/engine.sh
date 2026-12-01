@@ -62,15 +62,16 @@ engine_upstream() {
 
 # Purpose: torch from the profile's stack (ASRCTL_TORCH_INDEX + specs), only
 #   when the installed torch version differs from the spec (an upgrade or a
-#   stack switch re-installs). An extra PyPI index can be given via
-#   ASRCTL_TORCH_EXTRA_INDEX (nightly indexes do not carry all deps).
+#   stack switch re-installs). The spec may carry extras (torch[device-…]).
+#   An extra PyPI index can be given via ASRCTL_TORCH_EXTRA_INDEX (vendor
+#   indexes do not carry all deps).
 #
 # Side effects: uv pip install into $VENV_DIR (~1–4 GB on the first run).
 #
 # @returns never
 engine_torch() {
   local expected installed
-  expected=$(printf '%s' "$ASRCTL_TORCH_SPEC" | grep -oE '^torch==[^ ]+' | cut -d= -f3)
+  expected=$(printf '%s' "$ASRCTL_TORCH_SPEC" | grep -oE '^torch(\[[^]]*\])?==[^ ]+' | sed -E 's/^torch(\[[^]]*\])?==//')
   installed=$("$VENV_DIR/bin/python" -c '
 try:
     import torch

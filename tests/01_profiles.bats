@@ -12,8 +12,8 @@ load 'helpers'
   [ "$ASRCTL_PROFILE_ID" = "v4" ]
   [ "$ASR_MODEL" = "v4_rnnt" ]
   [ "$ASR_BACKEND" = "pytorch" ]
-  [[ "$ASRCTL_TORCH_SPEC" == *"+rocm7.13"* ]]
-  [[ "$ASRCTL_TORCH_INDEX" == *"gfx1151"* ]]
+  [[ "$ASRCTL_TORCH_SPEC" == *"torch[device-gfx1151]==2.13.0+rocm10.2.0"* ]]
+  [[ "$ASRCTL_TORCH_INDEX" == *"stable.repo.amd.com"* ]]
   [ -n "${ASRCTL_TORCH_EXTRA_INDEX:-}" ]
 }
 
