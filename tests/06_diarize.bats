@@ -60,3 +60,24 @@ faux_community_models() {
   setup_core # sets STACK_DIR to the real repo root
   [ -f "$STACK_DIR/core/assets/diarize-probe.wav" ]
 }
+
+@test "runtime_torch_is_rocm: reads torch/version.py of the runtime" {
+  setup_core
+  ! runtime_torch_is_rocm # no runtime at all
+  local rt="$DATA_DIR/runtimes/community-1"
+  mkdir -p "$rt/bin" "$rt/lib/python3.12/site-packages/torch"
+  printf '#!/bin/sh\n' >"$rt/bin/python"
+  chmod +x "$rt/bin/python"
+  printf '__version__ = "2.8.0+cu128"\n' >"$rt/lib/python3.12/site-packages/torch/version.py"
+  ! runtime_torch_is_rocm
+  printf '__version__ = "2.13.0+rocm10.2.0"\n' >"$rt/lib/python3.12/site-packages/torch/version.py"
+  runtime_torch_is_rocm
+}
+
+@test "diarize_runtime_gpu_fix: no-op without rocm profile or without runtime" {
+  setup_core
+  ASRCTL_TORCH_SPEC=""
+  diarize_runtime_gpu_fix # no AMD spec in profile → silent no-op
+  ASRCTL_TORCH_SPEC="torch[device-gfx1151]==2.13.0+rocm10.2.0"
+  diarize_runtime_gpu_fix # spec present, no runtime → silent no-op
+}

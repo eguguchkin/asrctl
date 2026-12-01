@@ -267,6 +267,73 @@ diarize_demand_install() {
   die "Community-1 не установился (маркер моделей в кэше отсутствует) — проверьте лицензию $DIARIZE_LICENSE_URL и логи: asrctl logs -n 50 (fallback-запросы тем временем обслуживаются onnx)"
 }
 
+# Purpose: the Community-1 runtime env python (rc 1 = not installed).
+#   Layouts: flat (bin/python at the root) or versions/install-* +
+#   current.json (the app's mid-install layout).
+#
+# @stdout string     # python path
+# @returns integer   # 0 = found
+diarize_runtime_python() {
+  local root="$DATA_DIR/runtimes/community-1" name
+  [ -x "$root/bin/python" ] && {
+    printf '%s\n' "$root/bin/python"
+    return 0
+  }
+  name=$(sed -n 's/.*"directory"[[:space:]]*:[[:space:]]*"\(install-[^"]*\)".*/\1/p' "$root/current.json" 2>/dev/null)
+  [ -n "$name" ] && [ -x "$root/versions/$name/bin/python" ] && {
+    printf '%s\n' "$root/versions/$name/bin/python"
+    return 0
+  }
+  return 1
+}
+
+# Purpose: does the Community-1 runtime carry a ROCm torch? (a cheap file
+#   read: torch/version.py holds "…+rocm…" on AMD builds, "…+cu128…" on
+#   the NVIDIA ones the upstream installer ships).
+#
+# @returns integer   # 0 = ROCm torch present
+runtime_torch_is_rocm() {
+  local rt
+  rt=$(diarize_runtime_python) || return 1
+  grep -qs "rocm" "$(dirname "$rt")"/../lib/python3*/site-packages/torch/version.py
+}
+
+# Purpose: the upstream runtime installer pins torch==2.8.0 from PyPI — a
+#   NVIDIA-CUDA build, so on gfx1151 the Community-1 worker silently runs
+#   on CPU. On hosts whose profile pins AMD wheels (ASRCTL_TORCH_SPEC
+#   mentions rocm) re-install the same proven pair into the runtime venv —
+#   one-time (~minutes of downloads), idempotent (checked via version.py).
+#   Best-effort: any failure is a warning; diarization stays on CPU.
+#
+# @returns integer   # 0 (never blocks start)
+diarize_runtime_gpu_fix() {
+  case "${ASRCTL_TORCH_SPEC:-}" in *rocm*) ;; *) return 0 ;; esac
+  runtime_torch_is_rocm && return 0
+  local rt uv_bin
+  rt=$(diarize_runtime_python) || return 0
+  uv_bin=$(command -v uv || printf '%s' "$HOME/.local/bin/uv")
+  [ -x "$uv_bin" ] || {
+    warn "uv недоступен — GPU-ускорение диаризации пропущено (worker на CPU)"
+    return 0
+  }
+  log "Диаризация: рантайм с CUDA-торчем (NVIDIA) — подменяю на ROCm-пару из профиля (однократно, ~минуты)"
+  # torchcodec pins torch==2.8 exactly and is not needed on our path
+  # (waveform is passed in memory); drop it or the resolver refuses.
+  "$uv_bin" pip uninstall --python "$rt/bin/python" torchcodec >/dev/null 2>&1
+  # shellcheck disable=SC2086  # the spec is several packages — split intended
+  if "$uv_bin" pip install --python "$rt/bin/python" --reinstall \
+    $ASRCTL_TORCH_SPEC \
+    --index-url "${ASRCTL_TORCH_INDEX:-https://pypi.org/simple}" \
+    --extra-index-url "${ASRCTL_TORCH_EXTRA_INDEX:-https://pypi.org/simple}" \
+    --index-strategy unsafe-best-match \
+    >/dev/null 2>&1 && runtime_torch_is_rocm; then
+    echo "diarization: рантайм Community-1 на ROCm-торче ✓ (GPU)"
+  else
+    warn "подмена торча не удалась — worker останется на CPU"
+  fi
+  return 0
+}
+
 # Purpose: the start-time gate: check every start; token + absent →
 #   demand-install; token без принятой лицензии → ссылка + C/E.
 #
