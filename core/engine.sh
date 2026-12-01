@@ -321,12 +321,16 @@ diarize_runtime_gpu_fix() {
   # (waveform is passed in memory); drop it or the resolver refuses.
   "$uv_bin" pip uninstall --python "$rt" torchcodec >/dev/null 2>&1
   # shellcheck disable=SC2086  # the spec is several packages — split intended
+  # success = rocm torch AND pyannote still imports (a future pyannote may
+  # hard-require torchcodec that we dropped — then warn, stay on CPU)
   if "$uv_bin" pip install --python "$rt" --reinstall \
     $ASRCTL_TORCH_SPEC \
     --index-url "${ASRCTL_TORCH_INDEX:-https://pypi.org/simple}" \
     --extra-index-url "${ASRCTL_TORCH_EXTRA_INDEX:-https://pypi.org/simple}" \
     --index-strategy unsafe-best-match \
-    >/dev/null 2>&1 && runtime_torch_is_rocm; then
+    >/dev/null 2>&1 &&
+    runtime_torch_is_rocm &&
+    "$rt" -c "import torch, soundfile; from pyannote.audio import Pipeline" >/dev/null 2>&1; then
     echo "diarization: рантайм Community-1 на ROCm-торче ✓ (GPU)"
   else
     warn "подмена торча не удалась — worker останется на CPU"
