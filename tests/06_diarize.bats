@@ -1,27 +1,15 @@
 #!/usr/bin/env bats
-# 06 — diarize prewarm: markers, token handling, the locked C/E branch
-# (network is faked via DIARIZE_HF_STATUS — real HF is never touched).
+# 06 — diarize: markers, token handling, the locked C/E branch
+# (network is faked via DIARIZE_HF_STATUS — real HF is never touched;
+# the demand-install request itself is live-verified on the machine, not
+# in bats — like all networked paths in this suite).
 
 load 'helpers'
 
-faux_community() { # complete env + models (faux dirs)
-  mkdir -p "$DATA_DIR/runtimes/community-1/bin" \
-    "$DATA_DIR/huggingface/hub/models--pyannote--speaker-diarization-community-1/snapshots/abc"
-  printf '#!/bin/sh\n' >"$DATA_DIR/runtimes/community-1/bin/python"
-  chmod +x "$DATA_DIR/runtimes/community-1/bin/python"
+faux_community_models() {
+  mkdir -p "$DATA_DIR/huggingface/hub/models--pyannote--speaker-diarization-community-1/snapshots/abc"
   : >"$DATA_DIR/huggingface/hub/models--pyannote--speaker-diarization-community-1/snapshots/abc/config.yaml"
   : >"$DATA_DIR/huggingface/hub/models--pyannote--speaker-diarization-community-1/snapshots/abc/pytorch_model.bin"
-}
-
-@test "diarize_runtime_python: absent → rc 1; flat layout → path" {
-  setup_core
-  run diarize_runtime_python
-  [ "$status" -eq 1 ]
-  mkdir -p "$DATA_DIR/runtimes/community-1/bin"
-  printf '#!/bin/sh\n' >"$DATA_DIR/runtimes/community-1/bin/python"
-  chmod +x "$DATA_DIR/runtimes/community-1/bin/python"
-  out=$(diarize_runtime_python)
-  [[ "$out" == *"/runtimes/community-1/bin/python" ]]
 }
 
 @test "diarize_models_present: needs config.yaml AND pytorch_model.bin" {
@@ -41,9 +29,9 @@ faux_community() { # complete env + models (faux dirs)
   [[ "$output" == *"нет HF-токена"* ]]
 }
 
-@test "diarize_ensure: installed without token → ✓" {
+@test "diarize_ensure: models cached without token → ✓" {
   setup_core
-  faux_community
+  faux_community_models
   run diarize_ensure
   [ "$status" -eq 0 ]
   [[ "$output" == *"Community-1 ✓"* ]]

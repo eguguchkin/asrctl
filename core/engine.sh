@@ -178,33 +178,20 @@ raise SystemExit(0 if ok else 1)
   : >"$DATA_DIR/.models-$ASRCTL_PROFILE_ID"
 }
 
-# ── диаризация: prewarm Community-1 при старте (токен + отсутствие → ставим) ──
+# ── диаризация: проверка при старте + demand-установка Community-1 ──────────
+# Наличие — по маркерам кэша гейтед-моделей; САМА установка всегда руками
+# апстрима: нехватка триггерит настоящий diarize-запрос к живому серверу,
+# и приложение само ставит окружение и докачивает модели (проверено
+# 2026-12-01). asrctl не дублирует логику установки — меньше хрупкости.
 
 DIARIZE_REPO="pyannote/speaker-diarization-community-1"
 DIARIZE_LICENSE_URL="https://huggingface.co/$DIARIZE_REPO"
 DIARIZE_HF_STATUS="" # test hook: force hf_gated_check verdict (ok|locked|fail)
 
-# Purpose: the Community-1 runtime env python ('' = not installed). Layouts:
-#   flat (installer target = the root) or versions/install-* + current.json
-#   (the app's mid-install layout).
-#
-# @stdout string     # python path, rc 1 when absent
-diarize_runtime_python() {
-  local root="$DATA_DIR/runtimes/community-1" name
-  [ -x "$root/bin/python" ] && {
-    printf '%s\n' "$root/bin/python"
-    return 0
-  }
-  name=$(sed -n 's/.*"directory"[[:space:]]*:[[:space:]]*"\(install-[^"]*\)".*/\1/p' "$root/current.json" 2>/dev/null)
-  [ -n "$name" ] && [ -x "$root/versions/$name/bin/python" ] && {
-    printf '%s\n' "$root/versions/$name/bin/python"
-    return 0
-  }
-  return 1
-}
-
 # Purpose: are the Community-1 gated models in the local HF cache?
 #   (config.yaml + at least one pytorch_model.bin; -L for blob symlinks).
+#   Единственный «труднодобываемый» артефакт: окружение апстрим
+#   пересоздаёт сам при первом же запросе.
 #
 # @returns integer   # 0 = present
 diarize_models_present() {
@@ -241,51 +228,51 @@ hf_gated_check() {
   esac
 }
 
-# Purpose: install the runtime env and/or download the models (the app's own
-#   installer; the models go through snapshot_download of the runtime env
-#   python — the same hub cache the service reads). Token travels via env,
-#   not argv. Details → $LOG_DIR/pull-community-1.log.
+# Purpose: demand-install через живой сервер — настоящий diarize-запрос:
+#   апстрим сам ставит окружение и докачивает гейтед-модели по токену из
+#   канона. Ответ 200+JSON = стек работоспособен целиком (сильнейшая
+#   проверка). Первый запуск — минуты, потолок $ASRCTL_DIARIZE_TIMEOUT.
 #
-# @returns never     # failures die with the license recipe
-diarize_install() {
-  mkdir -p "$DATA_DIR/runtimes" "$LOG_DIR"
-  local rt_python
-  rt_python=$(diarize_runtime_python) || rt_python=""
-  if [ -z "$rt_python" ]; then
-    log "Installing Community-1 runtime env (separate venv + pyannote stack)"
-    "$VENV_DIR/bin/python" "$UPSTREAM_DIR/src/core/diarization/install_community_runtime.py" \
-      "$DATA_DIR/runtimes/community-1" 2>&1 | tee "$LOG_DIR/pull-community-1.log" ||
-      die "Community-1 runtime install failed — details: $LOG_DIR/pull-community-1.log"
-    rt_python=$(diarize_runtime_python) || die2 "runtime python not found after install"
-  fi
-  if ! diarize_models_present; then
-    log "Downloading Community-1 models (gated, по токену)"
-    app_env_export
-    HF_TOKEN="$ASRCTL_HF_TOKEN" "$rt_python" -c '
-import os
-from huggingface_hub import snapshot_download
-snapshot_download("pyannote/speaker-diarization-community-1", token=os.environ["HF_TOKEN"])
-' 2>&1 | tee -a "$LOG_DIR/pull-community-1.log" ||
-      die "Community-1 models download failed — проверьте лицензию: $DIARIZE_LICENSE_URL — details: $LOG_DIR/pull-community-1.log"
-  fi
-  echo "diarization: Community-1 готова (runtime + модели)"
+# @returns never     # not-200 → die с рецептом
+diarize_demand_install() {
+  local port f out
+  port=$(canon_get ASRCTL_PORT)
+  [ -n "$port" ] || port="$ASRCTL_PORT_DEFAULT"
+  f="$DATA_DIR/smoke-diarize-$(ts).wav"
+  ffmpeg -loglevel error -f lavfi -i "sine=frequency=440:duration=1.5" \
+    -ar 16000 -ac 1 -y "$f" ||
+    die "diarize-smoke: не сгенерировать тестовый wav — ffmpeg на PATH?"
+  log "Diarization Community-1 отсутствует — demand-установка через живой сервер (первый раз — минуты)"
+  out=$(curl -sS --max-time "${ASRCTL_DIARIZE_TIMEOUT:-1500}" \
+    -H "Authorization: Bearer $(cat "$KEY_FILE")" \
+    -F "file=@$f" -F "model=whisper-1" \
+    -F "diarize=true" -F "diarization_backend=pyannote-community" \
+    -F "response_format=diarized_json" \
+    "http://127.0.0.1:$port/v1/audio/transcriptions") ||
+    {
+      rm -f "$f"
+      die "diarize-smoke не прошёл — если ошибка про gated, примите лицензию: $DIARIZE_LICENSE_URL — asrctl logs -n 50"
+    }
+  rm -f "$f"
+  json_field "$out" segments >/dev/null ||
+    die "diarize-smoke: ответ не diarized_json: $(printf '%s' "$out" | head -c 200) — если gated: $DIARIZE_LICENSE_URL — asrctl logs -n 50"
+  echo "diarization: Community-1 готова (demand-установка через апстрим ✓)"
 }
 
-# Purpose: the start-time gate (SPEC-less contract: check every start;
-#   a token + an absent install → download; a token without an accepted
-#   license → the license URL + C(continue without)/E(exit)).
+# Purpose: the start-time gate: check every start; token + absent →
+#   demand-install; token без принятой лицензии → ссылка + C/E.
 #
 # @returns integer   # 0 = продолжаем (с Community-1 или без), die на E
 diarize_ensure() {
   hf_token_load
   if [ -z "${ASRCTL_HF_TOKEN:-}" ]; then
-    diarize_runtime_python >/dev/null && diarize_models_present &&
-      echo "diarization: Community-1 ✓ (без токена — уже установлена)" ||
+    diarize_models_present &&
+      echo "diarization: Community-1 ✓ (модели в кэше, токен не нужен)" ||
       echo "diarization: Community-1 не ставится — нет HF-токена (дефолт onnx)"
     return 0
   fi
-  if diarize_runtime_python >/dev/null && diarize_models_present; then
-    echo "diarization: Community-1 ✓ (runtime + модели)"
+  if diarize_models_present; then
+    echo "diarization: Community-1 ✓ (модели в кэше)"
     return 0
   fi
   local verdict
@@ -309,6 +296,6 @@ diarize_ensure() {
     warn "не-интерактивная сессия — продолжаем без Community-1 (onnx)"
     return 0
   fi
-  # ok (или fail — сеть деградировала: пусть установка покажет честную ошибку)
-  diarize_install
+  # ok (или fail — сеть деградировала: пусть запрос покажет честную ошибку)
+  diarize_demand_install
 }

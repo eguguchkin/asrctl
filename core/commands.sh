@@ -124,8 +124,6 @@ cmd_start() {
     echo "model present (marker: $DATA_DIR/.models-$ASRCTL_PROFILE_ID)"
   fi
 
-  diarize_ensure
-
   canon_write "$ASRCTL_PROFILE_ID" "$port" "$bind"
   if [ "$no_autostart" = 1 ]; then
     # a manual run with the same env, without binding the machine to the unit
@@ -147,6 +145,7 @@ cmd_start() {
 
   wait_health "$port"
   smoke "$port"
+  diarize_ensure # demand-установка Community-1: сервер уже живой
 
   echo
   log "Ready: $ASRCTL_PROFILE_DESC"
