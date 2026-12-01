@@ -88,8 +88,11 @@ except Exception:
     log "Installing torch: $ASRCTL_TORCH_SPEC (index $ASRCTL_TORCH_INDEX)"
   fi
   # shellcheck disable=SC2086  # word splitting of the spec list is intended
+  # unsafe-best-match: the extra PyPI index must not shadow the pinned
+  # wheels on the profile index (uv's first-index strategy would drop them)
   uv pip install --python "$VENV_DIR/bin/python" $ASRCTL_TORCH_SPEC \
-    --index-url "$ASRCTL_TORCH_INDEX" ${ASRCTL_TORCH_EXTRA_INDEX:+--extra-index-url "$ASRCTL_TORCH_EXTRA_INDEX"} ||
+    --index-url "$ASRCTL_TORCH_INDEX" ${ASRCTL_TORCH_EXTRA_INDEX:+--extra-index-url "$ASRCTL_TORCH_EXTRA_INDEX"} \
+    --index-strategy unsafe-best-match ||
     die "torch install failed — check the index/network; override: ASRCTL_TORCH_INDEX / ASRCTL_TORCH_SPEC (profile $ASRCTL_PROFILE_ID)"
 }
 
