@@ -412,7 +412,9 @@ cmd_doctor() {
   fi
   echo "— GPU —"
   if [ -e /dev/kfd ]; then
-    chk OK "/dev/kfd present ($(rocminfo 2>/dev/null | grep -m1 -oE 'gfx[0-9]+' || echo '?'))"
+    local gfx
+    gfx=$(rocminfo 2>/dev/null | grep -m1 -oE 'gfx[0-9]+' || true)
+    chk OK "/dev/kfd present (${gfx:-?})"
     if [ -w /dev/kfd ]; then
       chk OK "write access to /dev/kfd ok"
     else
