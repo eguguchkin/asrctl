@@ -61,21 +61,35 @@ engine_upstream() {
 }
 
 # Purpose: torch from the profile's stack (ASRCTL_TORCH_INDEX + specs), only
-#   when venv torch is importable-false. CPU profiles use the +cpu wheels
-#   (light, no NVIDIA CUDA libs); GPU profiles — ROCm wheels (gfx1151).
+#   when the installed torch version differs from the spec (an upgrade or a
+#   stack switch re-installs). An extra PyPI index can be given via
+#   ASRCTL_TORCH_EXTRA_INDEX (nightly indexes do not carry all deps).
 #
-# Side effects: uv pip install into $VENV_DIR (~1–2 GB on the first run).
+# Side effects: uv pip install into $VENV_DIR (~1–4 GB on the first run).
 #
 # @returns never
 engine_torch() {
-  if "$VENV_DIR/bin/python" -c "import torch" >/dev/null 2>&1; then
-    echo "torch present: $("$VENV_DIR/bin/python" -c 'import torch; print(torch.__version__)')"
+  local expected installed
+  expected=$(printf '%s' "$ASRCTL_TORCH_SPEC" | grep -oE '^torch==[^ ]+' | cut -d= -f3)
+  installed=$("$VENV_DIR/bin/python" -c '
+try:
+    import torch
+    print(torch.__version__)
+except Exception:
+    print("")
+' 2>/dev/null || echo "")
+  if [ -n "$installed" ] && [ "$installed" = "$expected" ]; then
+    echo "torch present: $installed"
     return 0
   fi
-  log "Installing torch: $ASRCTL_TORCH_SPEC (index $ASRCTL_TORCH_INDEX)"
+  if [ -n "$installed" ]; then
+    log "Switching torch $installed → $expected"
+  else
+    log "Installing torch: $ASRCTL_TORCH_SPEC (index $ASRCTL_TORCH_INDEX)"
+  fi
   # shellcheck disable=SC2086  # word splitting of the spec list is intended
   uv pip install --python "$VENV_DIR/bin/python" $ASRCTL_TORCH_SPEC \
-    --index-url "$ASRCTL_TORCH_INDEX" ||
+    --index-url "$ASRCTL_TORCH_INDEX" ${ASRCTL_TORCH_EXTRA_INDEX:+--extra-index-url "$ASRCTL_TORCH_EXTRA_INDEX"} ||
     die "torch install failed — check the index/network; override: ASRCTL_TORCH_INDEX / ASRCTL_TORCH_SPEC (profile $ASRCTL_PROFILE_ID)"
 }
 
