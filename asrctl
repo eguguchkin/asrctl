@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# shellcheck disable=SC2034,SC1091
+# SC2034 — globals consumed by sourced modules (dynamic scoping);
+# SC1091 — sources with a variable CORE_DIR path.
+# === USAGE-BEGIN ===
+# asrctl — управление GigaAM ASR API-сервером (GigaAMGUI) на Strix Halo.
+# Клон = весь стек: asrctl + core/ + profiles/ — код; .data/<…> — venv,
+# апстрим GigaAMGUI (запиненный коммит), модели, логи; .env — канон.
+# Запуск от своего юзера (sudo — точечно при бутстрапе: ffmpeg).
+#   git clone <repo> && cd asrctl && ./asrctl start v4
+#
+# Commands:
+#   install [--yes]  — бутстрап bare-машины: uv+python 3.12, ffmpeg (sudo при
+#                      отсутствии), апстрим на пине, venv, torch (ROCm/CPU по
+#                      профилю), зависимости приложения, API-ключ. Идемпотентен.
+#   start [profile] [--port N] [--bind A] [--no-autostart] [--yes]
+#                    — install-если-нет → pull-если-нет → unit+linger →
+#                      ожидание /health (модель грузится до открытия порта) →
+#                      smoke-транскрипция; порт по умолчанию 8091, bind 0.0.0.0
+#   stop             — остановка + disable (ребут сервер не поднимет)
+#   status [--json]  — сервис? профиль? модель/бэкенд/устройство (/health)
+#   profiles         — таблица профилей: модель, бэкенд, вес, описание
+#   pull [profile] [--hf-token T]
+#                    — скачать модель профиля без старта (идемпотентно)
+#   transcribe <file…> [--json] [--out F]
+#                    — файл(ы) через ЖИВОЙ сервер (не стартует его)
+#   logs [-f] [-n N] — журнал сервиса (journald)
+#   watch [--interval N]
+#                    — дашборд: ASR / Железо / Логи (q — выход, p — пауза)
+#   doctor           — среда: uv/ffmpeg/venv/torch+GPU/диск/порт/юниты/linger
+#   update           — апстрим на запиненный коммит + пересборка зависимостей
+#   uninstall [--purge-models] [--purge-venv] [--yes]
+#                    — отвязать от машины; клон и .data остаются
+#
+# Profiles: profiles/<id>.sh. Модель и бэкенд — в профиле; переключение =
+# явный stop + start. GPU-профили используют ROCm-torch (gfx1151) и сами
+# падают на CPU, если ROCm-torch недоступен.
+# === USAGE-END ===
+# NOTE: the USAGE block doubles as the bare `asrctl` output.
+set -euo pipefail
+
+# ── layout: the clone = the stack (code next to the dispatcher, state in .data) ──
+SELF="$(readlink -f "$0")"
+ASRCTL_BIN="$SELF"
+STACK_DIR="${ASRCTL_DIR:-$(dirname "$SELF")}" # genctl pattern: an env hook for tests
+CORE_DIR="$STACK_DIR/core"
+PROFILES_DIR="$STACK_DIR/profiles"
+DATA_DIR="${ASRCTL_DATA_DIR:-$STACK_DIR/.data}" # ALL machine state (gitignored)
+VENV_DIR="${ASRCTL_VENV:-$DATA_DIR/venv}"       # uv-managed python 3.12 venv
+UPSTREAM_DIR="${ASRCTL_UPSTREAM_DIR:-$DATA_DIR/upstream/GigaAMGUI}"
+LOG_DIR="$DATA_DIR/logs"
+CANON_ENV="${ASRCTL_CANON:-$STACK_DIR/.env}"                # the active profile's canon (systemd EnvironmentFile)
+KEY_FILE="$DATA_DIR/api_key"                                # plaintext API key (600, outside git)
+API_KEYS_FILE="${ASRCTL_API_KEYS_FILE:-$DATA_DIR/api_keys}" # hashes for api.py (absolute!)
+UNIT_DIR="${ASRCTL_UNIT_DIR:-$HOME/.config/systemd/user}"
+UNIT_NAME="asrctl"
+ASRCTL_PORT_DEFAULT="${ASRCTL_PORT_DEFAULT:-8091}"
+ASRCTL_BIND_DEFAULT="${ASRCTL_BIND_DEFAULT:-0.0.0.0}"
+# The pinned upstream revision (the I4 analog of the pinned image: a bump is explicit)
+ASRCTL_UPSTREAM_REPO="${ASRCTL_UPSTREAM_REPO:-https://github.com/dubr1k/GigaAMGUI}"
+ASRCTL_UPSTREAM_COMMIT="${ASRCTL_UPSTREAM_COMMIT:-d6ac4a2dbc24e07b73dc04851213c474d4e629c7}"
+ASRCTL_PYTHON="${ASRCTL_PYTHON:-3.12}"
+
+source "$CORE_DIR/common.sh"
+source "$CORE_DIR/state.sh"
+source "$CORE_DIR/profiles.sh"
+source "$CORE_DIR/preflight.sh"
+source "$CORE_DIR/engine.sh"
+source "$CORE_DIR/health.sh"
+source "$CORE_DIR/units.sh"
+source "$CORE_DIR/commands.sh"
+
+cmd="${1:-}"
+if [ -z "$cmd" ]; then
+  sed -n '/^# === USAGE-BEGIN ===$/,/^# === USAGE-END ===$/p' "$SELF" | sed '1d;$d; s/^# \?//'
+  exit 0
+fi
+
+case "$cmd" in
+install | start | stop | status | profiles | pull | transcribe | logs | watch | doctor | update | uninstall) ;;
+*)
+  echo "unknown command '$cmd'. Commands: install | start [profile] | stop | status [--json] | profiles | pull [profile] | transcribe <file…> | logs | watch | doctor | update | uninstall" >&2
+  exit 1
+  ;;
+esac
+shift
+"cmd_$cmd" "$@"

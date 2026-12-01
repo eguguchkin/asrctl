@@ -1,0 +1,59 @@
+# AGENTS.md — asrctl: контракт работы агента
+
+Читать перед любой работой в репо. Язык ответов пользователю: русский.
+
+## Что это за проект
+
+**asrctl** — пульт управления GigaAM ASR API-сервером (апстрим
+[GigaAMGUI](https://github.com/dubr1k/GigaAMGUI), запуск `api.py`) на машине
+AMD Strix Halo: ROCm gfx1151, единой памяти 60–64 GiB, обычный юзер.
+Сестринский по подходу проект — genctl (same layout, same conventions).
+
+Границы: asrctl управляет ТОЛЬКО своим юнитом (`asrctl.service`) и своим
+`.data/`; другие сервисы машины (llmctl/gufo и прочие) не трогает никогда —
+исключительность машины решает пользователь.
+
+## Инварианты
+
+- **И1** bare-Ubuntu → работающий сервер в одну команду
+  (`./asrctl start <profile>`); sudo — точечно и только при отсутствии
+  компонента (ffmpeg).
+- **И2** приёмка сценария без ручных правок: после `start` сервер отвечает на
+  `/health` и проходит smoke-транскрипцию.
+- **И3** деплой/запуск на машине — только из git (клон → pull).
+- **И4** апстрим GigaAMGUI запинен на точный коммит
+  (`ASRCTL_UPSTREAM_COMMIT`); апгрейд = явный бамп + `asrctl update`.
+- **И5** состояния машины — только внутри `.data/`; в системе — только юзерский
+  юнит и linger, всё снимается `asrctl uninstall`.
+
+## Разработка
+
+- Bash core (`core/`, POSIX style, `set -euo pipefail`) + python3-stdlib
+  (`core/py/watch.py`); профили — `profiles/<id>.sh` с `ASRCTL_*`
+  переменными (модель, бэкенд, torch-стек).
+- Полный гейт: `tests/run_checks.sh` = shfmt -i 2 + shellcheck + bats.
+  Bats-факты: `run` — сабшелл (глобальные проверяй прямым вызовом функций),
+  `die` пишет в stderr (bats кладёт в `$output`), helpers — `load 'helpers'`
+  ПОСЛЕ шапки-комментария.
+- Тесты изолируют машину: фолс-пути `ASRCTL_DATA_DIR`, `ASRCTL_CANON`,
+  `ASRCTL_UNIT_DIR`, `ASRCTL_VENV`, `ASRCTL_UPSTREAM_DIR`,
+  `ASRCTL_API_KEYS_FILE`, `ASRCTL_MEMINFO`; реальный uv/systemd/ffmpeg из
+  PATH в тестах не вызывается.
+- Динамический скоупинг: модульные глобальные — UPPER_SNAKE, профили —
+  `ASRCTL_*`; добавляя функцию библиотеки, грепай её присваивания.
+- Ошибки: `die` rc 1 (юзерская, всегда с рецептом), `die2` rc 2 (внутренняя).
+- Живые эксперименты на целевой машине — только по GO пользователя; результаты
+  — вне публичного репо.
+
+## Ключевые факты об апстриме (проверено 2026-12-01, GigaAMGUI @ d6ac4a2d)
+
+- Модель грузится в FastAPI-lifespan ДО открытия порта: `/health` 200 =
+  модель загружена; `asr.loader_loaded/device/active_backend` — поля статуса.
+- Пин requirements `torch>=2.6,<2.9`; официальных ROCm-колёс на этом пине нет
+  (ветки начинаются с 2.10.0+rocm7.0, cp312 есть) — семейство torch ставится
+  мимо requirements (фильтр `reqs_filter`).
+- API-ключи: `.api_keys` — по sha256-hex на строку, 600; plaintext ключа
+  хранится у нас в `.data/api_key`, хэш пишет `engine_key`.
+- `.env` апстрима НЕ нужен: конфиг — переменные окружения процесса
+  (systemd `EnvironmentFile` = наш канон `.env`; env процесса сильнее файлов).
+- HF-токен нужен только pyannote-диаризации; ONNX-диаризация и ASR — без него.
