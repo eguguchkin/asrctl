@@ -14,6 +14,7 @@ torchaudio>=2.6.0,<2.9.0
 torchvision>=0.21.0,<0.24.0
 torchmetrics==1.8.2
 pytorch-lightning==2.5.6
+-e git+https://example.com/GigaAM.git@559d88d#egg=gigaam
 EOF
 }
 
@@ -24,6 +25,15 @@ EOF
   reqs_filter "$TEST_TMP/requirements.txt" "$DATA_DIR/reqs.txt"
   ! grep -qE '^(torch|torchaudio|torchvision)' "$DATA_DIR/reqs.txt"
   ! grep -q "extra-index-url" "$DATA_DIR/reqs.txt"
+}
+
+@test "reqs_filter unwraps editable git deps for uv" {
+  setup_core
+  mkdir -p "$DATA_DIR"
+  write_reqs
+  reqs_filter "$TEST_TMP/requirements.txt" "$DATA_DIR/reqs.txt"
+  grep -q '^git+https://example.com/GigaAM.git@559d88d#egg=gigaam$' "$DATA_DIR/reqs.txt"
+  ! grep -q '^-e ' "$DATA_DIR/reqs.txt"
 }
 
 @test "reqs_filter keeps torch namesakes the app needs" {

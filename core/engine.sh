@@ -81,14 +81,16 @@ engine_torch() {
 
 # Purpose: requirements.txt of the upstream, with pip-only index flags and
 #   the torch-family pins removed (our torch comes from the profile's stack;
-#   the pinned versions do not exist on ROCm indexes). Pure file filter —
-#   tested.
+#   the pinned versions do not exist on ROCm indexes). Editable git deps
+#   (-e git+…) become plain git deps: uv does not build editable ones.
+#   Pure file filter — tested.
 #
 # @param 1: string    # requirements.txt path
 # @param 2: string    # the filtered output path
 # @returns never
 reqs_filter() {
-  grep -vE '^(--index-url|--extra-index-url|torch==|torch>=|torch<|torchaudio|torchvision)' "$1" >"$2"
+  grep -vE '^(--index-url|--extra-index-url|torch==|torch>=|torch<|torchaudio|torchvision)' "$1" |
+    sed -e 's/^-e \(git+\)/\1/' >"$2"
 }
 
 # Purpose: the app's pinned dependencies into the venv. Idempotent: uv skips
