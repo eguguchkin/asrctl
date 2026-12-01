@@ -230,12 +230,15 @@ hf_gated_check() {
 
 # Purpose: demand-install через живой сервер — настоящий diarize-запрос:
 #   апстрим сам ставит окружение и докачивает гейтед-модели по токену из
-#   канона. Ответ 200+JSON = стек работоспособен целиком (сильнейшая
-#   проверка). Первый запуск — минуты, потолок $ASRCTL_DIARIZE_TIMEOUT.
+#   канона. Ответ 200+JSON сам по себе не доказывает Community-1 (стадия
+#   диаризации умеет тихо падать в onnx-fallback — живой факт 2026-12-01),
+#   поэтому после запроса обязателен маркер моделей в кэше; одна повторная
+#   попытка покрывает transient-сбои загрузки (xet). Потолок
+#   $ASRCTL_DIARIZE_TIMEOUT на попытку.
 #
-# @returns never     # not-200 → die с рецептом
+# @returns never     # models marker missing после попыток → die с рецептом
 diarize_demand_install() {
-  local port f out
+  local port f out attempt
   port=$(canon_get ASRCTL_PORT)
   [ -n "$port" ] || port="$ASRCTL_PORT_DEFAULT"
   f="$DATA_DIR/smoke-diarize-$(ts).wav"
@@ -243,20 +246,24 @@ diarize_demand_install() {
     -ar 16000 -ac 1 -y "$f" ||
     die "diarize-smoke: не сгенерировать тестовый wav — ffmpeg на PATH?"
   log "Diarization Community-1 отсутствует — demand-установка через живой сервер (первый раз — минуты)"
-  out=$(curl -sS --max-time "${ASRCTL_DIARIZE_TIMEOUT:-1500}" \
-    -H "Authorization: Bearer $(cat "$KEY_FILE")" \
-    -F "file=@$f" -F "model=whisper-1" \
-    -F "diarize=true" -F "diarization_backend=pyannote-community" \
-    -F "response_format=diarized_json" \
-    "http://127.0.0.1:$port/v1/audio/transcriptions") ||
-    {
+  for attempt in 1 2; do
+    out=$(curl -sS --max-time "${ASRCTL_DIARIZE_TIMEOUT:-1500}" \
+      -H "Authorization: Bearer $(cat "$KEY_FILE")" \
+      -F "file=@$f" -F "model=whisper-1" \
+      -F "diarize=true" -F "diarization_backend=pyannote-community" \
+      -F "response_format=diarized_json" \
+      "http://127.0.0.1:$port/v1/audio/transcriptions") || out=""
+    if [ -n "$out" ] && json_field "$out" segments >/dev/null && diarize_models_present; then
       rm -f "$f"
-      die "diarize-smoke не прошёл — если ошибка про gated, примите лицензию: $DIARIZE_LICENSE_URL — asrctl logs -n 50"
-    }
+      echo "diarization: Community-1 готова (demand-установка через апстрим ✓)"
+      return 0
+    fi
+    [ "$attempt" = 1 ] &&
+      warn "запрос обслужен без Community-1 (тихий onnx-fallback или сбой загрузки) — повторная попытка" &&
+      sleep 3
+  done
   rm -f "$f"
-  json_field "$out" segments >/dev/null ||
-    die "diarize-smoke: ответ не diarized_json: $(printf '%s' "$out" | head -c 200) — если gated: $DIARIZE_LICENSE_URL — asrctl logs -n 50"
-  echo "diarization: Community-1 готова (demand-установка через апстрим ✓)"
+  die "Community-1 не установился (маркер моделей в кэше отсутствует) — проверьте лицензию $DIARIZE_LICENSE_URL и логи: asrctl logs -n 50 (fallback-запросы тем временем обслуживаются onnx)"
 }
 
 # Purpose: the start-time gate: check every start; token + absent →
