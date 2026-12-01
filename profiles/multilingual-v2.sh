@@ -12,5 +12,5 @@ ASRCTL_TORCH_EXTRA_INDEX="https://pypi.org/simple"
 ASRCTL_TORCH_SPEC="torch[device-gfx1151]==2.13.0+rocm10.2.0 torchvision[device-gfx1151]==0.28.0+rocm10.2.0 torchaudio==2.11.0.2+rocm10.2.0"
 ASR_MODEL=multilingual_v2_rnnt
 ASR_BACKEND=pytorch
-DIARIZATION_BACKEND=onnx
+DIARIZATION_BACKEND=pyannote-community
 AUDIO_PREPROCESSING_MODE=auto
