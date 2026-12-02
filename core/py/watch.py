@@ -264,7 +264,15 @@ class AsrStats:
             if lim:
                 self.seen_limit = int(lim.group(1))
             return
-        if body.startswith("Файл ") and ": " in body:
+        # отказные префиксы ПЕРВЫМИ: «Файл пропущен: …» имеет общий префикс
+        # «Файл » со строкой старта и без этого уходит в старт-ветку
+        # (живой факт калибровки 2026-12-02: pending копился, ошибки = 0)
+        if body.startswith(("Файл пропущен:", "Не удалось обработать",
+                            "Ошибка при распознавании")):
+            self.errors += 1
+            if self.pending:  # a display-only hint: FIFO pop is an approximation
+                self.pending.pop(0)
+        elif body.startswith("Файл ") and " из " in body:
             self.pending.append({"name": body.split(": ", 1)[1], "at": stamp})
             self.cur_media = None
         elif body.startswith("Длительность записи: "):
@@ -274,11 +282,6 @@ class AsrStats:
             if m:
                 total = int(m.group(1) or 0) * 3600 + int(m.group(2) or 0) * 60 + int(m.group(3) or 0)
                 self._finish(total, float(m.group(4)), float(m.group(5)))
-        elif body.startswith(("Файл пропущен:", "Не удалось обработать",
-                              "Ошибка при распознавании")):
-            self.errors += 1
-            if self.pending:  # a display-only hint: FIFO pop is an approximation
-                self.pending.pop(0)
         elif body.startswith("Внимание: распознанный текст пуст"):
             self.last_chars = 0
         else:
@@ -722,6 +725,11 @@ def selfcheck():
     st.feed(ln("[transcribe] Файл 1 из 1: c.wav", t="22:03:00"))
     st.feed(ln("[transcribe] Ошибка при распознавании речи: boom"))
     assert st.errors == 1 and not st.pending, "ошибка снимает «В работе»"
+    # «Файл пропущен» имеет префикс «Файл » — не должен считаться стартом
+    # (калибровка 2026-12-02: ветка старта заслоняла отказ, pending рос)
+    st.feed(ln("[transcribe] Файл 1 из 1: fake.wav", t="22:03:10"))
+    st.feed(ln("[transcribe] Файл пропущен: fake.wav"))
+    assert st.errors == 2 and not st.pending, "пропуск не старт и считается ошибкой"
     st.feed(ln("[transcribe] Внимание: распознанный текст пуст"))
     assert st.last_chars == 0, "пустой текст — это 0, а не «—»"
     assert st.diar_backend == "pyannote-community" and st.last_speakers == 2, "диаризация"

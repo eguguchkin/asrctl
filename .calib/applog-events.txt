@@ -1,0 +1,61 @@
+[10:14:11] DEBUG    | [transcribe] Файл 1 из 1: smoke-20261202-101410.wav
+[10:14:11] DEBUG    | [transcribe] Длительность записи: 0:01
+[10:14:14] DEBUG    | [transcribe] Готово за 2 сек (подготовка звука 0.0 с, распознавание 2.0 с)
+[10:14:45] DEBUG    | [transcribe] Файл 1 из 1: asr-probe.wav
+[10:14:45] DEBUG    | [transcribe] Длительность записи: 0:06
+[10:14:46] DEBUG    | [transcribe] Определяем, кто говорит (pyannote-community)…
+[10:14:52] DEBUG    | [transcribe] Говорящих найдено: 1
+[10:14:52] DEBUG    | [transcribe] Объём текста: 69 символов
+[10:14:52] DEBUG    | [transcribe] Готово за 7 сек (подготовка звука 0.0 с, распознавание 0.8 с)
+[10:54:54] DEBUG    | [transcribe] Файл 1 из 1: diarize-probe.wav
+[10:54:54] DEBUG    | [transcribe] Длительность записи: 0:06
+[10:54:55] DEBUG    | [transcribe] Объём текста: 69 символов
+[10:54:55] DEBUG    | [transcribe] Готово за 0 сек (подготовка звука 0.0 с, распознавание 0.8 с)
+[10:55:12] DEBUG    | [transcribe] Файл 1 из 1: diarize-probe.wav
+[10:55:12] DEBUG    | [transcribe] Длительность записи: 0:06
+[10:55:12] DEBUG    | [transcribe] Объём текста: 69 символов
+[10:55:12] DEBUG    | [transcribe] Готово за 0 сек (подготовка звука 0.0 с, распознавание 0.7 с)
+[10:55:43] DEBUG    | [transcribe] Файл 1 из 1: diarize-probe.wav
+[10:55:43] DEBUG    | [transcribe] Длительность записи: 0:06
+[10:55:44] DEBUG    | [transcribe] Объём текста: 69 символов
+[10:55:44] DEBUG    | [transcribe] Готово за 0 сек (подготовка звука 0.0 с, распознавание 0.7 с)
+[10:55:49] DEBUG    | [transcribe] Файл 1 из 1: long.wav
+[10:55:49] DEBUG    | [transcribe] Длительность записи: 15:00
+[10:56:13] DEBUG    | [transcribe] Объём текста: 10513 символов
+[10:56:13] DEBUG    | [transcribe] Готово за 24 сек (подготовка звука 0.1 с, распознавание 24.1 с)
+[10:56:17] DEBUG    | [transcribe] Файл 1 из 1: long.mp3
+[10:56:17] DEBUG    | [transcribe] Длительность записи: 15:00
+[10:56:40] DEBUG    | [transcribe] Объём текста: 10513 символов
+[10:56:40] DEBUG    | [transcribe] Готово за 22 сек (подготовка звука 0.2 с, распознавание 22.4 с)
+[10:56:44] DEBUG    | [transcribe] Файл 1 из 1: noise.wav
+[10:56:44] DEBUG    | [transcribe] Длительность записи: 0:30
+[10:56:48] DEBUG    | [transcribe] Готово за 3 сек (подготовка звука 0.0 с, распознавание 0.8 с)
+[10:56:55] DEBUG    | [transcribe] Файл 1 из 1: corrupt.wav
+[10:56:55] DEBUG    | [transcribe] Длительность записи: 0:09
+[10:56:56] DEBUG    | [transcribe] Объём текста: 113 символов
+[10:56:56] DEBUG    | [transcribe] Готово за 1 сек (подготовка звука 0.0 с, распознавание 0.9 с)
+[10:57:01] DEBUG    | [transcribe] Файл 1 из 1: diarize-probe.wav
+[10:57:01] DEBUG    | [transcribe] Длительность записи: 0:06
+[10:57:02] DEBUG    | [transcribe] Определяем, кто говорит (pyannote-community)…
+[10:57:08] DEBUG    | [transcribe] Говорящих найдено: 1
+[10:57:08] DEBUG    | [transcribe] Объём текста: 69 символов
+[10:57:08] DEBUG    | [transcribe] Готово за 7 сек (подготовка звука 0.0 с, распознавание 0.7 с)
+[10:57:14] DEBUG    | [transcribe] Файл 1 из 1: diarize-probe.wav
+[10:57:14] DEBUG    | [transcribe] Длительность записи: 0:06
+[10:57:14] DEBUG    | [transcribe] Файл 1 из 1: diarize-probe.wav
+[10:57:14] DEBUG    | [transcribe] Длительность записи: 0:06
+[10:57:15] DEBUG    | [transcribe] Файл 1 из 1: diarize-probe.wav
+[10:57:15] DEBUG    | [transcribe] Длительность записи: 0:06
+[10:57:15] DEBUG    | [transcribe] Объём текста: 69 символов
+[10:57:15] DEBUG    | [transcribe] Готово за 1 сек (подготовка звука 0.0 с, распознавание 1.0 с)
+[10:57:16] DEBUG    | [transcribe] Объём текста: 69 символов
+[10:57:16] DEBUG    | [transcribe] Готово за 1 сек (подготовка звука 0.0 с, распознавание 1.5 с)
+[10:57:16] DEBUG    | [transcribe] Объём текста: 69 символов
+[10:57:16] DEBUG    | [transcribe] Готово за 2 сек (подготовка звука 0.1 с, распознавание 2.0 с)
+[10:57:17] DEBUG    | [transcribe] Файл 1 из 1: long.mp3
+[10:57:17] DEBUG    | [transcribe] Длительность записи: 15:00
+[10:57:40] DEBUG    | [transcribe] Объём текста: 10513 символов
+[10:57:40] DEBUG    | [transcribe] Готово за 22 сек (подготовка звука 0.2 с, распознавание 22.3 с)
+[10:58:19] DEBUG    | [transcribe] Файл 1 из 1: fake.wav
+[10:58:19] DEBUG    | [transcribe] Длительность записи: неизвестна
+[10:58:19] DEBUG    | [transcribe] Файл пропущен: fake.wav
