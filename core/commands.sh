@@ -373,6 +373,7 @@ cmd_watch() {
   ASRCTL_WATCH_PORT="$(canon_get ASRCTL_PORT)" ASRCTL_WATCH_INTERVAL="$interval" \
   ASRCTL_WATCH_PROFILE="$(canon_get ASRCTL_PROFILE)" \
   ASRCTL_WATCH_UNIT="$UNIT_NAME" ASRCTL_WATCH_LOG="$LOG_DIR/service.log" \
+  ASRCTL_WATCH_APPLOG_DIR="$DATA_DIR/config/logs" ASRCTL_WATCH_DATA_DIR="$DATA_DIR" \
     exec python3 "$CORE_DIR/py/watch.py"
 }
 
