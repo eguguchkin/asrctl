@@ -14,6 +14,9 @@
 #   «Говорящих найдено: N», «Готово за T (подготовка звука Y с,
 #   распознавание Z с)». There is no /jobs and no token machinery — the
 #   llmctl token family (Prefill/Кэш/Спекуляция/TTFT) does not exist here.
+#   The Logs panel tails THE SAME app.log: service.log mixes three formats
+#   (plain logging, a rich handler without stamps that wraps long lines,
+#   the uvicorn access log) — a live fact of the 2026-12-02 calibration.
 #
 #   Metrics (sources): Обработка — «Готово за» (warm avg over the last 20;
 #   the first request of a server session is cold — MIOpen/HIP compile —
@@ -55,13 +58,15 @@ PORT = os.environ.get("ASRCTL_WATCH_PORT", "8091")
 INTERVAL = int(os.environ.get("ASRCTL_WATCH_INTERVAL", "2"))
 UNIT = os.environ.get("ASRCTL_WATCH_UNIT", "asrctl")
 PROFILE = os.environ.get("ASRCTL_WATCH_PROFILE", "")
-LOG = os.environ.get("ASRCTL_WATCH_LOG", "")                # service.log (Logs panel)
 APPLOG_DIR = os.environ.get("ASRCTL_WATCH_APPLOG_DIR", "")  # $DATA_DIR/config/logs
 DATA_DIR = os.environ.get("ASRCTL_WATCH_DATA_DIR", "")
 
 HEALTH_EVERY = 10  # /health every N ticks (every tick = noise in the access log)
 BAR_W = 8          # the RAM bar width
 LABEL_W = 15       # the label column: "CPU температура: " is the widest
+PENDING_MAX_AGE_S = 1800  # «В работе» hides entries older than this: a missed
+#   completion line must not hang on the screen forever (the 2026-12-02
+#   calibration remark)
 
 
 def http_get(path):
@@ -148,8 +153,7 @@ class FileStream:
     """An incremental tail of a plain file: the byte offset persists between
     ticks; a session change (a new app.log dir) or truncation reopens from
     the beginning. `whole` = the FIRST open reads the entire file (app.log
-    is one server session — small; this doubles as the bootstrap).
-    service.log (whole=False) starts at the last 16 KiB."""
+    is one server session — small; this doubles as the bootstrap)."""
 
     def __init__(self, src, ingest, whole=False):
         # @param 1: callable|string  # the path (or a resolver → the current path)
@@ -216,6 +220,20 @@ def _stamp_sec(s):
     # @returns integer  # "22:14:07" → seconds since midnight
     h, m, sec = s.split(":")
     return int(h) * 3600 + int(m) * 60 + int(sec)
+
+
+def _pending_fresh(pending, now_sec):
+    # @param 1: list      # [{'name','at'}] — the tracker's pending entries
+    # @param 2: integer   # the current wall-clock seconds since midnight
+    # @returns list       # entries younger than PENDING_MAX_AGE_S. A stamp is
+    #   HH:MM:SS (no date): a midnight wrap makes the age negative — an entry
+    #   then counts as fresh (conservative: shown rather than hidden)
+    fresh = []
+    for p in pending:
+        age = now_sec - _stamp_sec(p["at"])
+        if age <= PENDING_MAX_AGE_S:  # a negative age = a midnight wrap → fresh
+            fresh.append(p)
+    return fresh
 
 
 def _clock_sec(v):
@@ -385,16 +403,16 @@ def log_col(line):
 _health = None
 _tick_n = 0
 stats = AsrStats()
-logs = deque(maxlen=500)  # the service.log ring (the Logs panel)
+logs = deque(maxlen=500)  # the app.log ring (the Logs panel)
 
 
-def _service_log_ingest(line):
+def _log_ingest(line):
     line = line.rstrip()
     if line.strip() and not log_noise(line):
         logs.append(line)
 
 
-_log_stream = FileStream(LOG, _service_log_ingest)
+_log_stream = FileStream(applog_path, _log_ingest, whole=True)
 _applog_stream = FileStream(applog_path, stats.feed, whole=True)
 
 
@@ -482,10 +500,12 @@ def metrics_panel(d, st):
     # @returns list[(plain, colored)]  # the ONLY panel with its own specifics:
     #   audio instead of tokens/images
     r = st.rows()
+    now = time.localtime()
+    pend = _pending_fresh(st.pending, now.tm_hour * 3600 + now.tm_min * 60 + now.tm_sec)
     work = "—"
-    if st.pending:
-        p = st.pending[-1]  # the newest start is the one most likely running
-        work = f"{len(st.pending)}/{st.seen_limit or '—'} · {p['name']} (с {p['at']})"
+    if pend:
+        p = pend[-1]  # the newest start is the one most likely running
+        work = f"{len(pend)}/{st.seen_limit or '—'} · {p['name']} (с {p['at']})"
     stages = "—" if st.last_conv is None else \
         f"звук {fmt(st.last_conv, ' с', 1)} · распозн {fmt(st.last_trans, ' с', 1)}"
     mins = int(st.audio_sec // 60)
@@ -744,6 +764,14 @@ def selfcheck():
     r = st.rows()
     assert r["avg"] == (5 + 3720) / 2 and r["rtf_avg"] == 6.2, "avg по тёплым"
     assert st.rows() == st.rows(), "rows без износа"
+
+    # «В работе»: age-cap — пропущенное завершение не висит вечно
+    fresh = _pending_fresh([{"name": "a", "at": "22:14:07"}], 22 * 3600 + 15 * 60)
+    assert len(fresh) == 1, "свежая запись видна"
+    assert _pending_fresh([{"name": "a", "at": "22:14:07"}], 22 * 3600 + 45 * 60) == [], \
+        "старше получаса — спрятана"
+    assert len(_pending_fresh([{"name": "a", "at": "23:59:00"}], 60)) == 1, \
+        "переход через полночь — консервативно видна"
 
     # FileStream: инкрементальный хвост, склейка частичной строки, усечение
     tmp = tempfile.mkdtemp()
